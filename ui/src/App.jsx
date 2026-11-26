@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, { useState } from 'react';
 import './globals.css';
 import Todos from './Todos';
 import CreateTodo from './CreateTodo';
@@ -19,7 +19,7 @@ export default function App() {
             </header>
             <main>
                 <Todos API_URL={API_URL} refreshTrigger={refreshTrigger} />
-		<CreateTodo API_URL={API_URL} onTodoCreated={refreshTodos} />
+                <CreateTodo API_URL={API_URL} onTodoCreated={refreshTodos} />
             </main>
         </>
     );

@@ -14,7 +14,7 @@ export default function CreateTodo({ API_URL, onTodoCreated }) {
         });
 
         if (response.ok && onTodoCreated) {
-	    onTodoCreated();
+            onTodoCreated();
             setTitle('');
             setDescription('');
         }
@@ -36,9 +36,10 @@ export default function CreateTodo({ API_URL, onTodoCreated }) {
                 onChange={(e) => setDescription(e.target.value)}
             />
             <button type="submit">Create TODO</button>
-	    <div className="side-note">
-                The todo list will automatically update after creating a new todo!
-	    </div>
+            <div className="side-note">
+                The todo list will automatically update after creating a new
+                todo!
+            </div>
         </form>
     );
 }
