@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import './globals.css';
 import Todos from './Todos';
 import CreateTodo from './CreateTodo';
+import Categories from './Categories';
+import CreateCategory from './CreateCategory';
 
 const API_URL = 'http://localhost:8000';
 
@@ -9,6 +11,10 @@ export default function App() {
     const [refreshTrigger, setRefreshTrigger] = useState(0);
 
     function refreshTodos() {
+        setRefreshTrigger((prev) => prev + 1);
+    }
+
+    function refreshCategories() {
         setRefreshTrigger((prev) => prev + 1);
     }
 
@@ -20,6 +26,12 @@ export default function App() {
             <main>
                 <Todos API_URL={API_URL} refreshTrigger={refreshTrigger} />
                 <CreateTodo API_URL={API_URL} onTodoCreated={refreshTodos} />
+                <h2>Categories</h2>
+                <Categories API_URL={API_URL} refreshTrigger={refreshTrigger} />
+                <CreateCategory
+                    API_URL={API_URL}
+                    onCategoryCreated={refreshCategories}
+                />
             </main>
         </>
     );
