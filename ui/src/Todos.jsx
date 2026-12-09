@@ -35,6 +35,8 @@ export default function Todos({ API_URL, refreshTrigger }) {
                             {todo.title}
                             <br />
                             {todo.description}
+                            <br />
+                            {todo.category_id}
                         </div>
                         <button onClick={() => deleteTodo(todo.id)}>
                             Delete

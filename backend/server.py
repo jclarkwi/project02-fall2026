@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.future import select
 from sqlalchemy.orm import sessionmaker
 
-from models import Base, Todo
+from models import Base, Category, Todo
 
 # Step 2: Load environment variables from .env file
 # Looks for .env file in current directory and parent directories
@@ -78,10 +78,23 @@ class TodoBase(BaseModel):
     title: str
     description: Optional[str] = None
     completed: bool = False
+    category_id: int
+
+
+class CategoryBase(BaseModel):
+    """Base schema with common fields for categories"""
+
+    name: str
 
 
 class TodoCreate(TodoBase):
     """Schema for creating a new todo"""
+
+    pass
+
+
+class CategoryCreate(CategoryBase):
+    """Schema for creating a new category"""
 
     pass
 
@@ -92,6 +105,13 @@ class TodoUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
     completed: Optional[bool] = None
+    category_id: Optional[int] = None
+
+
+class CategoryUpdate(BaseModel):
+    """Schema for updating a category - all fields optional"""
+
+    name: Optional[str] = None
 
 
 class TodoResponse(TodoBase):
@@ -103,6 +123,19 @@ class TodoResponse(TodoBase):
 
     # This tells Pydantic to automatically convert SQLAlchemy models
     # (like our Todo model) into this Pydantic model
+    class Config:
+        from_attributes = True
+
+
+class CategoryResponse(CategoryBase):
+    """What a category looks like when we send it back to the client"""
+
+    id: int
+    created_at: datetime
+    updated_at: datetime
+
+    # This tells Pydantic to automatically convert SQLAlchemy models
+    # (like our Category model) into this Pydantic model
     class Config:
         from_attributes = True
 
@@ -162,6 +195,19 @@ async def get_all_todos(db: AsyncSession = Depends(get_db)):
     return todos
 
 
+# READ: Get all categories
+@app.get("/categories", response_model=List[CategoryResponse])
+async def get_all_categories(db: AsyncSession = Depends(get_db)):
+    """
+    Get all categories from the database.
+
+    Returns: A list of all categories in the database
+    """
+    result = await db.execute(select(Category))
+    categories = result.scalars().all()
+    return categories
+
+
 # READ: Get a single todo by ID
 @app.get("/todos/{todo_id}", response_model=TodoResponse)
 async def get_todo(todo_id: int, db: AsyncSession = Depends(get_db)):
@@ -179,6 +225,25 @@ async def get_todo(todo_id: int, db: AsyncSession = Depends(get_db)):
     return todo
 
 
+# READ: Get a single category by ID
+@app.get("/categories/{category_id}", response_model=CategoryResponse)
+async def get_category(category_id: int, db: AsyncSession = Depends(get_db)):
+    """
+    Get a single category by its ID.
+
+    Returns: The category if found, or a 404 error if not
+    """
+    result = await db.execute(select(Category).where(Category.id == category_id))
+    category = result.scalar_one_or_none()
+
+    if category is None:
+        raise HTTPException(
+            status_code=404, detail=f"Category with ID {category_id} not found"
+        )
+
+    return category
+
+
 # Step 10:
 # CREATE: Create a new todo
 @app.post("/todos", response_model=TodoResponse, status_code=201)
@@ -193,6 +258,7 @@ async def create_todo(todo: TodoCreate, db: AsyncSession = Depends(get_db)):
         title=todo.title,
         description=todo.description,
         completed=todo.completed,
+        category_id=todo.category_id,
     )
 
     # Add it to the database session
@@ -203,6 +269,27 @@ async def create_todo(todo: TodoCreate, db: AsyncSession = Depends(get_db)):
     await db.refresh(db_todo)
 
     return db_todo
+
+
+# CREATE: Create a new category
+@app.post("/category", response_model=CategoryResponse, status_code=201)
+async def create_category(category: CategoryCreate, db: AsyncSession = Depends(get_db)):
+    """
+    Create a new category item.
+
+    Returns: The created category
+    """
+    # Create a new Category object from the request data
+    db_category = Category(name=category.name)
+
+    # Add it to the database session
+    db.add(db_category)
+    # Commit the transaction to save it
+    await db.commit()
+    # Refresh to get the updated data (like the generated ID)
+    await db.refresh(db_category)
+
+    return db_category
 
 
 # Step 11:
@@ -238,6 +325,42 @@ async def patch_todo(
     return db_todo
 
 
+# UPDATE: Update an existing category (PATCH - partial update)
+@app.patch("/categories/{category_id}", response_model=CategoryResponse)
+async def patch_category(
+    category_id: int,
+    category_update: CategoryUpdate,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Partially update an existing category item (PATCH).
+    Only the fields provided in the request will be updated.
+    Returns: The updated category, or a 404 error if not found
+    """
+    # Get the existing category
+    result = await db.execute(select(Category).where(Category.id == category_id))
+    db_category = result.scalar_one_or_none()
+
+    if db_category is None:
+        raise HTTPException(
+            status_code=404, detail=f"Category with ID {category_id} not found"
+        )
+
+    # Update only the fields that were provided
+    update_data = category_update.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(db_category, field, value)
+
+    # Update the updated_at timestamp
+    db_category.updated_at = datetime.utcnow()
+
+    # Commit the changes
+    await db.commit()
+    await db.refresh(db_category)
+
+    return db_category
+
+
 # Step 12: DELETE: Delete a todo
 @app.delete("/todos/{todo_id}", status_code=204)
 async def delete_todo(todo_id: int, db: AsyncSession = Depends(get_db)):
@@ -255,6 +378,30 @@ async def delete_todo(todo_id: int, db: AsyncSession = Depends(get_db)):
 
     # Delete it from the database
     await db.delete(db_todo)
+    await db.commit()
+
+    return None
+
+
+# DELETE: Delete a category
+@app.delete("/categories/{category_id}", status_code=204)
+async def delete_category(category_id: int, db: AsyncSession = Depends(get_db)):
+    """
+    Delete a category item.
+
+    Returns: 204 No Content if successful, or a 404 error if not found
+    """
+    # Get the existing category
+    result = await db.execute(select(Category).where(Category.id == category_id))
+    db_category = result.scalar_one_or_none()
+
+    if db_category is None:
+        raise HTTPException(
+            status_code=404, detail=f"Category with ID {category_id} not found"
+        )
+
+    # Delete it from the database
+    await db.delete(db_category)
     await db.commit()
 
     return None
